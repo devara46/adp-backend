@@ -36,6 +36,29 @@ router.post('/', requireAuth, requireAdmin, async (req, res) => {
   res.status(201).json({ id: result.insertId, username, full_name, role: userRole });
 });
 
+router.put('/:id', requireAuth, requireAdmin, async (req, res) => {
+  const targetId = Number(req.params.id);
+  const { username, full_name, role } = req.body || {};
+
+  if (!username || !full_name) {
+    return res.status(400).json({ error: 'username and full_name are required' });
+  }
+
+  const [existing] = await pool.query('SELECT id FROM users WHERE username = ? AND id != ?', [username, targetId]);
+  if (existing.length) {
+    return res.status(409).json({ error: 'Username already exists' });
+  }
+
+  const userRole = role === 'admin' ? 'admin' : 'user';
+  await pool.query('UPDATE users SET username = ?, full_name = ?, role = ? WHERE id = ?', [
+    username,
+    full_name,
+    userRole,
+    targetId,
+  ]);
+  res.json({ ok: true });
+});
+
 router.put('/:id/password', requireAuth, async (req, res) => {
   const targetId = Number(req.params.id);
   const { password } = req.body || {};

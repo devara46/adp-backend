@@ -252,8 +252,17 @@ router.get('/stats', async (req, res) => {
     [projectId]
   );
 
-  const byStatus = { imported: 0, received: 0, assigned: 0, finished: 0 };
-  statusRows.forEach((r) => { byStatus[r.status] = r.count; });
+  // Cumulative: each later stage counts toward every earlier one too (assigned implies
+  // already received, finished implies already assigned and received). "imported" (shown
+  // as "Not received") is the one exception, since it's "hasn't reached the next stage yet".
+  const exclusiveByStatus = { imported: 0, received: 0, assigned: 0, finished: 0 };
+  statusRows.forEach((r) => { exclusiveByStatus[r.status] = r.count; });
+  const byStatus = {
+    imported: exclusiveByStatus.imported,
+    received: exclusiveByStatus.received + exclusiveByStatus.assigned + exclusiveByStatus.finished,
+    assigned: exclusiveByStatus.assigned + exclusiveByStatus.finished,
+    finished: exclusiveByStatus.finished,
+  };
 
   const byEligibility = { eligible: 0, not_eligible: 0 };
   eligibleRows.forEach((r) => {
@@ -307,6 +316,7 @@ router.get('/region-stats', async (req, res) => {
         key: r.region_key,
         total: 0,
         received: 0,
+        assigned: 0,
         eligible: 0,
         finished: 0,
         hasChildren: false,
@@ -316,7 +326,10 @@ router.get('/region-stats', async (req, res) => {
     const g = groups.get(r.region_key);
     const cnt = Number(r.cnt);
     g.total += cnt;
+    // Cumulative: each later stage counts toward every earlier one too (assigned implies
+    // already received, finished implies already assigned and received).
     if (r.status === 'received' || r.status === 'assigned' || r.status === 'finished') g.received += cnt;
+    if (r.status === 'assigned' || r.status === 'finished') g.assigned += cnt;
     if (r.status === 'finished') g.finished += cnt;
     if (r.eligible) g.eligible += cnt;
     if (r.is_longer) g.hasChildren = true;
@@ -336,6 +349,7 @@ router.get('/region-stats', async (req, res) => {
         label,
         total: g.total,
         received: g.received,
+        assigned: g.assigned,
         eligible: g.eligible,
         finished: g.finished,
         hasChildren: g.hasChildren,

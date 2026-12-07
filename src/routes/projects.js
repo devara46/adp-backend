@@ -41,7 +41,7 @@ router.get('/:id', requireAuth, async (req, res) => {
   const [[docStats]] = await pool.query(
     `SELECT
        MAX(updated_at) AS latest_update_at,
-       COALESCE(SUM(status = 'received'), 0) AS received_count,
+       COALESCE(SUM(status IN ('received', 'assigned', 'finished')), 0) AS received_count,
        COALESCE(SUM(status = 'finished'), 0) AS finished_count,
        COALESCE(SUM(eligible = 1), 0) AS eligible_count
      FROM documents WHERE project_id = ?`,
